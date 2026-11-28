@@ -1,0 +1,10 @@
+/artifacts/
+/dotnet/bin/
+/dotnet/obj/
+/java/target/
+/python/build/
+/python/dist/
+*.egg-info/
+__pycache__/
+/rust/target/
+/vendor/

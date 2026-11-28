@@ -1,0 +1,20 @@
+{
+  "name": "@sendtern/sdk",
+  "version": "0.2.0",
+  "description": "Sendtern transactional email client for Node.js and TypeScript",
+  "type": "module",
+  "main": "./index.cjs",
+  "exports": {
+    ".": {
+      "import": { "types": "./index.d.mts", "default": "./index.mjs" },
+      "require": { "types": "./index.d.cts", "default": "./index.cjs" }
+    }
+  },
+  "files": ["index.cjs", "index.mjs", "index.d.cts", "index.d.mts", "LICENSE", "README.md"],
+  "scripts": { "test": "node --test test/index.test.cjs" },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "homepage": "https://sendtern.com/docs/sdks",
+  "repository": { "type": "git", "url": "git+https://github.com/Sendtern/sendtern-sdks.git", "directory": "node" },
+  "bugs": { "url": "https://github.com/Sendtern/sendtern-sdks/issues" }
+}

@@ -1,0 +1,3 @@
+This JAR includes Gson 2.13.2 and Error Prone Annotations 2.41.0.
+Both are distributed under the Apache License, Version 2.0.
+See META-INF/LICENSE-APACHE-2.0 for the complete license text.

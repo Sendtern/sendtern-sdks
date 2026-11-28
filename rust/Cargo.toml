@@ -1,0 +1,18 @@
+[package]
+name = "sendtern"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Blocking Rust client for the Sendtern transactional email API"
+license = "MIT"
+repository = "https://github.com/Sendtern/sendtern-sdks"
+homepage = "https://sendtern.com"
+documentation = "https://sendtern.com/docs/sdks"
+readme = "README.md"
+keywords = ["email", "transactional", "sendtern"]
+categories = ["email", "api-bindings"]
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

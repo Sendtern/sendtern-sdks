@@ -1,0 +1,16 @@
+{
+  "name": "sendtern/sdk",
+  "description": "Sendtern transactional email SDK for PHP and Laravel",
+  "type": "library",
+  "license": "MIT",
+  "support": { "source": "https://github.com/Sendtern/sendtern-sdks", "issues": "https://github.com/Sendtern/sendtern-sdks/issues" },
+  "homepage": "https://sendtern.com/docs/sdks",
+  "require": { "php": ">=8.1", "ext-curl": "*" },
+  "suggest": { "laravel/framework": "Laravel 12 or later provides auto-discovery and dependency injection for the Sendtern client." },
+  "autoload": { "psr-4": { "Sendtern\\": "php/src/" } },
+  "extra": {
+    "laravel": {
+      "providers": ["Sendtern\\Laravel\\SendternServiceProvider"]
+    }
+  }
+}

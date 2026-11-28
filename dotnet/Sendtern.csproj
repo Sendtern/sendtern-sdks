@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageId>Sendtern</PackageId>
+    <Version>0.2.0</Version>
+    <Authors>Sendtern</Authors>
+    <Description>Client for the Sendtern transactional email API</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>sendtern;email;transactional-email</PackageTags>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/Sendtern/sendtern-sdks</RepositoryUrl>
+    <PackageProjectUrl>https://sendtern.com/docs/sdks</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
