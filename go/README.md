@@ -3,7 +3,7 @@
 Send transactional email, check delivery status, and capture test messages in Email Playground. The SDK requires Go 1.21 or later and uses the Go standard library.
 
 ```sh
-go get github.com/Sendtern/sendtern-sdks/go@v0.2.0
+go get github.com/Sendtern/sendtern-sdks/go@v0.2.1
 ```
 
 Set `SENDTERN_API_KEY` in your server environment. A sending-only key can send emails and create captures. Retrieving delivery status requires a full-access key.
