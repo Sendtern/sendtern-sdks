@@ -6,6 +6,7 @@ set -euo pipefail
 sdk_root=$(cd "$(dirname "$0")/.." && pwd)
 repository=https://github.com/Sendtern/sendtern-sdks
 go_module=github.com/Sendtern/sendtern-sdks/go
+go_tag=v0.3.1
 version=$(node -p 'require(process.argv[1]).version' "$sdk_root/node/package.json")
 tag=v$version
 release=$repository/releases/download/$tag
@@ -80,7 +81,7 @@ mkdir go
   if [[ -n "$artifacts" ]]; then
     go mod edit -replace "$go_module=$sdk_root/go"
   fi
-  go get "$go_module@$tag"
+  go get "$go_module@$go_tag"
   go run .
 )
 echo 'OK Go'

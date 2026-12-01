@@ -18,7 +18,7 @@ Use Sendtern from Node.js and TypeScript, Python, Ruby, PHP, Laravel, Go, Rust, 
 | Java | Java 17+ | [Java](java/README.md) |
 | .NET | .NET 8+ | [.NET](dotnet/README.md) |
 
-The GitHub release hosts the npm archive, Python wheel, Ruby gem, Java JAR, NuGet package, and SHA-256 checksums. Composer and Cargo install from the release tag. Go installs from the module tag `go/v0.3.0`.
+The GitHub release hosts the npm archive, Python wheel, Ruby gem, Java JAR, NuGet package, and SHA-256 checksums. Composer and Cargo install from the release tag. Go installs from the module tag `go/v0.3.1`.
 
 ## Make your first API call
 
