@@ -1,6 +1,6 @@
 # Sendtern for Java
 
-Requires Java 17 or later. Download the [release JAR](https://github.com/Sendtern/sendtern-sdks/releases/download/v0.2.0/sendtern-0.2.0.jar) and add it to your compile and runtime classpaths. The JAR includes its JSON dependency.
+Requires Java 17 or later. Download the [release JAR](https://github.com/Sendtern/sendtern-sdks/releases/download/v0.3.0/sendtern-0.3.0.jar) and add it to your compile and runtime classpaths. The JAR includes its JSON dependency.
 
 Save this example as SendExample.java and set the SENDTERN_API_KEY environment variable. Use a sender on a verified domain for live delivery.
 
@@ -24,7 +24,7 @@ class SendExample {
 ~~~
 
 ~~~sh
-java --class-path sendtern-0.2.0.jar SendExample.java
+java --class-path sendtern-0.3.0.jar SendExample.java
 ~~~
 
 ## Email operations
@@ -53,5 +53,5 @@ Run from the Java package directory.
 
 ~~~sh
 mvn package
-java --class-path target/sendtern-0.2.0.jar test/ContractTest.java
+java --class-path target/sendtern-0.3.0.jar test/ContractTest.java
 ~~~

@@ -4,7 +4,7 @@ Requires PHP 8.1 or later, the cURL extension, and Composer.
 
 ```sh
 composer config repositories.sendtern vcs https://github.com/Sendtern/sendtern-sdks
-composer require sendtern/sdk:0.2.0
+composer require sendtern/sdk:0.3.0
 ```
 
 Set `SENDTERN_API_KEY` in your server environment. Save the example beside

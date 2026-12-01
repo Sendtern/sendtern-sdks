@@ -30,6 +30,27 @@ Check(partial.Data.Count == 1 && partial.Errors.Count == 1 && partial.Errors[0].
 var replayed = await client.SendBatchPermissiveAsync(mixed, "sdk-dotnet-permissive");
 Check(replayed.Data[0] == partial.Data[0]);
 Check(!string.IsNullOrEmpty((await client.CaptureAsync(mail, "sdk-dotnet-capture")).Id));
+var page = await client.ListAsync(limit: 1, query: "dotnet");
+Check(page.GetProperty("has_more").GetBoolean());
+Check(page.GetProperty("data")[0].GetProperty("subject").GetString() == "dotnet");
+if (Environment.GetEnvironmentVariable("SENDTERN_SDK_CAPTURE_ID") is { } captureId)
+{
+    var path = "/test/emails/" + captureId;
+    Check((await client.RequestAsync(HttpMethod.Get, path))?.GetProperty("id").GetString() == captureId);
+    Check((await client.DownloadAsync(path + "/attachments/0")).SequenceEqual(new byte[]{0, 255, 10, 13}));
+    var email = "dotnet+blocked@example.test";
+    Check((await client.RequestAsync(HttpMethod.Post, "/suppressions", new { email }))?.GetProperty("email").GetString() == email);
+    Check(await client.RequestAsync(HttpMethod.Delete, "/suppressions/" + Uri.EscapeDataString(email)) is null);
+    try
+    {
+        await client.DownloadAsync("/emails/%2e%2e/internal");
+        throw new Exception("accepted a path outside the native API");
+    }
+    catch (ArgumentException)
+    {
+        // Expected.
+    }
+}
 try
 {
     await client.SendAsync(mail with { subject = "changed" }, key);

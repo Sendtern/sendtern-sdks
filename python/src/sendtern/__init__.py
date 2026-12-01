@@ -3,9 +3,9 @@
 import json
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from urllib.error import HTTPError
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from ._types import (
@@ -18,6 +18,8 @@ from ._types import (
     EmailAttachment,
     EmailEvent,
     EmailId,
+    EmailList,
+    EmailSummary,
     EmailMessage,
     EmailStatus,
     EmailTag,
@@ -28,13 +30,24 @@ from ._types import (
 __all__ = [
     "BatchEmailMessage", "BatchError", "BatchResult", "BatchValidation",
     "CaptureEmailMessage", "Email", "EmailAttachment", "EmailEvent", "EmailId",
-    "EmailMessage", "EmailStatus", "EmailTag", "EmailTemplate", "Recipients",
+    "EmailList", "EmailSummary", "EmailMessage", "EmailStatus", "EmailTag", "EmailTemplate", "Recipients",
     "Sendtern", "SendternError",
 ]
 
 _EMAIL_ID = re.compile(r"[A-Za-z0-9_-]+")
+_NATIVE_PATH = re.compile(r"/(?:emails|test/emails|receiving/emails|templates|suppressions|domains|api-keys|events)(?:/|$)")
+_INVALID_PATH = re.compile(r"[^\x21-\x7e]|[#\\]|%(?![a-f0-9]{2})", re.IGNORECASE)
+_UNSAFE_SEGMENT = re.compile(r"//|(?:^|/)\.{1,2}(?:/|$)|%(?:2e|2f|5c)", re.IGNORECASE)
 _API_KEY = re.compile(r"[!-~]+")
 _IDEMPOTENCY_KEY = re.compile(r"[\x20-\x7e\x80-\xff]{1,256}")
+
+
+def _validate_path(path: str) -> None:
+    if not isinstance(path, str) or _INVALID_PATH.search(path):
+        raise ValueError("Expected a Sendtern API path with encoded query parameters")
+    pathname = path.split("?", 1)[0]
+    if not _NATIVE_PATH.match(pathname) or _UNSAFE_SEGMENT.search(pathname):
+        raise ValueError("Expected a native Sendtern API path")
 
 
 def _normalize_base_url(base_url: str) -> str:
@@ -106,6 +119,29 @@ class Sendtern:
         self._opener = build_opener(_NoRedirect())
         self.emails = _Emails(self)
 
+    def request(
+        self,
+        method: Literal["GET", "POST", "PATCH", "DELETE"],
+        path: str,
+        body: object = None,
+        *,
+        idempotency_key: Optional[str] = None,
+    ) -> Any:
+        """Call a documented native JSON endpoint. HTTP 204 returns None."""
+        if method not in ("GET", "POST", "PATCH", "DELETE"):
+            raise ValueError("Unsupported Sendtern HTTP method")
+        _validate_path(path)
+        writes = method in ("POST", "PATCH")
+        if body is not None and not writes:
+            raise ValueError("A request body requires POST or PATCH")
+        return self._request(method, path, {} if body is None and writes else body,
+                             idempotency_key=idempotency_key)
+
+    def download(self, path: str) -> bytes:
+        """Download a documented native binary endpoint."""
+        _validate_path(path)
+        return self._request("GET", path, binary=True)
+
     def _request(
         self,
         method: str,
@@ -114,10 +150,12 @@ class Sendtern:
         *,
         idempotency_key: Optional[str] = None,
         batch_validation: Optional[BatchValidation] = None,
+        binary: bool = False,
     ) -> Any:
-        headers = {"Authorization": f"Bearer {self._api_key}", "Accept": "application/json"}
+        headers = {"Authorization": f"Bearer {self._api_key}",
+                   "Accept": "application/octet-stream" if binary else "application/json"}
         data = None
-        if method == "POST":
+        if method in ("POST", "PATCH"):
             data = json.dumps(payload, allow_nan=False).encode("utf-8")
             headers["Content-Type"] = "application/json"
         if idempotency_key is not None:
@@ -137,11 +175,17 @@ class Sendtern:
         request = Request(self._base_url + path, data=data, headers=headers, method=method)
         try:
             with self._opener.open(request, timeout=self._timeout) as response:
-                return json.load(response)
+                if response.status == 204 and not binary:
+                    return None
+                limit = 8 * 1024 * 1024
+                data = response.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError("Sendtern response exceeded the size limit")
+                return data if binary else json.loads(data)
         except HTTPError as error:
             with error:
                 try:
-                    body = json.load(error)
+                    body = json.loads(error.read(64 * 1024 + 1))
                 except (ValueError, RecursionError):
                     body = None
                 raise SendternError(error.code, body, error.headers.get("Retry-After")) from error
@@ -172,6 +216,16 @@ class _Emails:
             idempotency_key=idempotency_key,
             batch_validation=batch_validation,
         )
+
+    def list(
+        self, *, limit: Optional[int] = None, after: Optional[str] = None,
+        q: Optional[str] = None, status: Optional[EmailStatus] = None,
+    ) -> EmailList:
+        """List email summaries with a full-access key."""
+        query = urlencode({name: value for name, value in
+                           {"limit": limit, "after": after, "q": q, "status": status}.items()
+                           if value is not None})
+        return self._client._request("GET", "/emails" + ("?" + query if query else ""))
 
     def get(self, email_id: str) -> Email:
         """Fetch an email and its delivery events using a full-access API key."""

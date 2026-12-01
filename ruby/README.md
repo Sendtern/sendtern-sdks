@@ -3,8 +3,8 @@
 Requires Ruby 3.1 or later. Download the gem and install it with RubyGems.
 
 ```sh
-curl -fLO https://github.com/Sendtern/sendtern-sdks/releases/download/v0.2.0/sendtern-0.2.0.gem
-gem install --local sendtern-0.2.0.gem
+curl -fLO https://github.com/Sendtern/sendtern-sdks/releases/download/v0.3.0/sendtern-0.3.0.gem
+gem install --local sendtern-0.3.0.gem
 ```
 
 Set `SENDTERN_API_KEY` in your server environment. Save this example as

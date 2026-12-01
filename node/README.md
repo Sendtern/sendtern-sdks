@@ -3,7 +3,7 @@
 Requires Node.js 18+. Supports ES modules and CommonJS.
 
 ```sh
-npm install https://github.com/Sendtern/sendtern-sdks/releases/download/v0.2.0/sendtern-sdk-0.2.0.tgz
+npm install https://github.com/Sendtern/sendtern-sdks/releases/download/v0.3.0/sendtern-sdk-0.3.0.tgz
 ```
 
 ```js

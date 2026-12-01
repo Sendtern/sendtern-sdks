@@ -3,7 +3,7 @@
 Send transactional email, check delivery status, and capture test messages in Email Playground. The SDK requires Rust 1.88 or later and uses the blocking reqwest client with rustls.
 
 ```sh
-cargo add sendtern --git https://github.com/Sendtern/sendtern-sdks --tag v0.2.0
+cargo add sendtern --git https://github.com/Sendtern/sendtern-sdks --tag v0.3.0
 cargo add serde_json
 ```
 

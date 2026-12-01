@@ -49,3 +49,22 @@ if (fixture = ENV["SENDTERN_SDK_TRANSPORT_FIXTURE"])
     nil
   end
 end
+
+page = client.list(limit: 1, q: "ruby")
+check(page.fetch("has_more") && page.fetch("data").first.fetch("subject") == "ruby")
+if (capture_id = ENV["SENDTERN_SDK_CAPTURE_ID"])
+  api = Sendtern::Client.new(ENV.fetch("SENDTERN_API_KEY"), base_url: ENV.fetch("SENDTERN_BASE_URL"))
+  path = "/test/emails/#{capture_id}"
+  check(api.request("GET", path).fetch("id") == capture_id)
+  check(api.download(path + "/attachments/0").bytes == [0, 255, 10, 13])
+  check(api.request("GET", "/templates").is_a?(Array))
+  email = "ruby+blocked@example.test"
+  check(api.request("POST", "/suppressions", body: { email: email }).fetch("email") == email)
+  check(api.request("DELETE", "/suppressions/ruby%2Bblocked%40example.test").nil?)
+  begin
+    api.download("/emails/%2E%2e/internal")
+    raise "accepted a path outside the native API"
+  rescue ArgumentError
+    nil
+  end
+end

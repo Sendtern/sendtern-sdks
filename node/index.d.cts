@@ -59,9 +59,9 @@ export interface BatchResult {
 
 export type EmailStatus =
   | 'queued' | 'sending' | 'captured' | 'sent' | 'delayed'
-  | 'delivered' | 'bounced' | 'failed' | 'skipped' | 'uncertain';
+  | 'delivered' | 'bounced' | 'complained' | 'failed' | 'skipped' | 'uncertain';
 
-export interface Email extends EmailId {
+export interface EmailSummary extends EmailId {
   object: 'email';
   from: string;
   to: string[];
@@ -74,11 +74,30 @@ export interface Email extends EmailId {
   last_event: EmailStatus;
   mode: 'sandbox' | 'live';
   tags: EmailTag[];
+}
+
+export interface Email extends EmailSummary {
   text: string | null;
   html: string | null;
   error: string | null;
   events: Array<{ kind: string; created_at: string; detail: string | null }>;
 }
+
+export interface EmailListOptions {
+  limit?: number;
+  after?: string;
+  q?: string;
+  status?: EmailStatus;
+}
+
+export interface EmailList {
+  object: 'list';
+  data: EmailSummary[];
+  has_more: boolean;
+}
+
+export type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export class SendternError extends Error {
   constructor(status: number, body: unknown, retryAfter?: string | null);
@@ -90,7 +109,12 @@ export class SendternError extends Error {
 
 export class Sendtern {
   constructor(apiKey: string, options?: SendternOptions);
+  /** Calls a native JSON endpoint. HTTP 204 returns null. */
+  request<T = Json>(method: ApiMethod, path: string, options?: RequestOptions & { body?: unknown }): Promise<T>;
+  /** Downloads a binary endpoint and returns the original bytes. */
+  download(path: string): Promise<Uint8Array>;
   readonly emails: {
+    list(options?: EmailListOptions): Promise<EmailList>;
     send(message: EmailMessage, options?: RequestOptions): Promise<EmailId>;
     sendBatch(messages: readonly BatchEmailMessage[], options?: BatchOptions): Promise<BatchResult>;
     get(id: string): Promise<Email>;

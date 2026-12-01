@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.sendtern</groupId>
   <artifactId>sendtern</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <name>Sendtern Java SDK</name>
   <description>Client for the Sendtern transactional email API</description>
   <url>https://sendtern.com/docs/sdks</url>
@@ -24,7 +24,7 @@
     <connection>scm:git:https://github.com/Sendtern/sendtern-sdks.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/Sendtern/sendtern-sdks.git</developerConnection>
     <url>https://github.com/Sendtern/sendtern-sdks</url>
-    <tag>v0.2.0</tag>
+    <tag>v0.3.0</tag>
   </scm>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>

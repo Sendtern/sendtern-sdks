@@ -3,8 +3,8 @@
 Requires .NET 8 or later. Run these commands from your application directory.
 
 ```sh
-curl -fLO https://github.com/Sendtern/sendtern-sdks/releases/download/v0.2.0/Sendtern.0.2.0.nupkg
-dotnet add package Sendtern --version 0.2.0 --source .
+curl -fLO https://github.com/Sendtern/sendtern-sdks/releases/download/v0.3.0/Sendtern.0.3.0.nupkg
+dotnet add package Sendtern --version 0.3.0 --source .
 ```
 
 Set the SENDTERN_API_KEY environment variable. Use a sender on a verified domain for live delivery.

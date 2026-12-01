@@ -1,6 +1,6 @@
 Gem::Specification.new do |spec|
   spec.name = "sendtern"
-  spec.version = "0.2.0"
+  spec.version = "0.3.0"
   spec.summary = "Sendtern transactional email client"
   spec.authors = ["Sendtern"]
   spec.homepage = "https://sendtern.com/docs/sdks"

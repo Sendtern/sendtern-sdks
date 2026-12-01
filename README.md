@@ -1,8 +1,8 @@
 # Sendtern SDKs
 
-Use Sendtern from Node.js and TypeScript, Python, Ruby, PHP, Laravel, Go, Rust, Java, or .NET. Every SDK can send email, submit batches, look up email by ID, and capture test email in Email Playground.
+Use Sendtern from Node.js and TypeScript, Python, Ruby, PHP, Laravel, Go, Rust, Java, or .NET. Every SDK can send email, submit batches, list messages, look up delivery by ID, and capture test email in Email Playground.
 
-[SDK guide](https://sendtern.com/docs/sdks) · [API reference](https://sendtern.com/docs/api-introduction) · [Release v0.2.0](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.2.0)
+[SDK guide](https://sendtern.com/docs/sdks) · [API reference](https://sendtern.com/docs/api-introduction) · [Release v0.3.0](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0)
 
 ## Install
 
@@ -18,14 +18,14 @@ Use Sendtern from Node.js and TypeScript, Python, Ruby, PHP, Laravel, Go, Rust, 
 | Java | Java 17+ | [Java](java/README.md) |
 | .NET | .NET 8+ | [.NET](dotnet/README.md) |
 
-The GitHub release hosts the npm archive, Python wheel, Ruby gem, Java JAR, NuGet package, and SHA-256 checksums. Composer and Cargo install from the release tag. Go installs from the module tag `go/v0.2.1`.
+The GitHub release hosts the npm archive, Python wheel, Ruby gem, Java JAR, NuGet package, and SHA-256 checksums. Composer and Cargo install from the release tag. Go installs from the module tag `go/v0.3.0`.
 
 ## Make your first API call
 
 Create a [sending-only API key](https://sendtern.com/dashboard/api-keys) and set `SENDTERN_API_KEY` in your server environment. Start in Email Playground, where you can inspect the captured message without delivering it.
 
 ```sh
-npm install https://github.com/Sendtern/sendtern-sdks/releases/download/v0.2.0/sendtern-sdk-0.2.0.tgz
+npm install https://github.com/Sendtern/sendtern-sdks/releases/download/v0.3.0/sendtern-sdk-0.3.0.tgz
 ```
 
 Save this as `sendtern-example.mjs` and run `node sendtern-example.mjs`.
@@ -52,13 +52,31 @@ The ID appears in [Email Playground](https://sendtern.com/dashboard/playground).
 | Send | `POST /emails` | ID of the accepted email |
 | Send batch | `POST /emails/batch` | IDs of the accepted emails and, in permissive mode, errors with their original indexes |
 | Look up | `GET /emails/{id}` | Delivery state in `last_event` and an `events` timeline |
+| List | `GET /emails` | Searchable email summaries with `after` pagination |
 | Capture | `POST /test/emails` | ID in Email Playground |
 
-- **Keys.** A sending-only key can send and capture. Email lookup requires a full-access key. Keep both keys on the server and out of source control.
+- **Keys.** A sending-only key can send and capture. Listing email and reading delivery details require a full-access key for the client project. Keep both keys on the server and out of source control.
 - **Delivery.** A successful send means Sendtern accepted the request for processing. Use `last_event` or the email timeline in the dashboard to follow delivery.
 - **Batches.** The default strict mode rejects the entire batch if validation fails. Permissive mode can accept valid rows and returns indexed errors for rejected rows. An entirely invalid batch returns an API error.
 - **Retries.** Reuse the same idempotency key, payload, and batch mode when retrying an operation. The send and batch endpoints retain replay results for 24 hours. Honor `Retry-After` when provided.
 - **Base URL.** Clients default to `https://sendtern.com`. For a self-hosted instance, configure its native API base URL through the client constructor.
+
+## Use other client endpoints
+
+Use the JSON method for routes in the [client OpenAPI specification](https://sendtern.com/openapi.json). Pass a path such as `/domains` or `/emails?limit=20`. Encode each user-supplied path segment or query value before building the path. An HTTP 204 response returns the language's null value or no result in Go.
+
+| SDK | List emails | JSON request | Binary download |
+| --- | --- | --- | --- |
+| Node.js / TypeScript | `client.emails.list({ limit: 20 })` | `client.request('GET', '/domains')` | `client.download(path)` |
+| Python | `client.emails.list(limit=20)` | `client.request('GET', '/domains')` | `client.download(path)` |
+| Ruby | `client.emails.list(limit: 20)` | `client.request('GET', '/domains')` | `client.download(path)` |
+| PHP / Laravel | `$client->list(limit: 20)` | `$client->request('GET', '/domains')` | `$client->download($path)` |
+| Go | `client.List(ctx, sendtern.ListOptions{Limit: 20})` | `client.Request(ctx, http.MethodGet, "/domains", nil, "", &result)` | `client.Download(ctx, path)` |
+| Rust | `client.list(&ListOptions { limit: Some(20), ..Default::default() })` | `client.request(ApiMethod::Get, "/domains", None, None)` | `client.download(path)` |
+| Java | `client.list(20, null, null, null)` | `client.request("GET", "/domains", null, null)` | `client.download(path)` |
+| .NET | `client.ListAsync(limit: 20)` | `client.RequestAsync(HttpMethod.Get, "/domains")` | `client.DownloadAsync(path)` |
+
+When `has_more` is true, pass the last message ID as `after` and keep the same filters. The download methods return the original bytes of binary endpoints listed in your deployment's OpenAPI specification. Check that specification for route availability and required key permissions.
 
 ## Verify a release
 

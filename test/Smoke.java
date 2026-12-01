@@ -1,5 +1,6 @@
 import com.sendtern.Sendtern;
 import com.sendtern.ApiException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,23 @@ class Smoke {
         check(partial.data().size() == 1 && partial.errors().size() == 1 && partial.errors().get(0).index() == 1);
         check(client.sendBatchPermissive(mixed, "sdk-java-permissive").equals(partial));
         check(!client.capture(mail, "sdk-java-capture").id().isEmpty());
+        var page = client.list(1, null, "java", null);
+        check(page.get("has_more").equals(true) && ((List<?>) page.get("data")).size() == 1);
+        var captureId = System.getenv("SENDTERN_SDK_CAPTURE_ID");
+        if (captureId != null) {
+            var path = "/test/emails/" + captureId;
+            check(((Map<?, ?>) client.request("GET", path, null, null)).get("id").equals(captureId));
+            check(Arrays.equals(client.download(path + "/attachments/0"), new byte[]{0, (byte) 255, 10, 13}));
+            var email = "java+blocked@example.test";
+            check(((Map<?, ?>) client.request("POST", "/suppressions", Map.of("email", email), null)).get("email").equals(email));
+            check(client.request("DELETE", "/suppressions/java%2Bblocked%40example.test", null, null) == null);
+            try {
+                client.download("/emails/%2e%2e/internal");
+                throw new AssertionError("accepted a path outside the native API");
+            } catch (IllegalArgumentException expected) {
+                // Expected.
+            }
+        }
         mail.put("subject", "changed");
         try {
             client.send(mail, key);

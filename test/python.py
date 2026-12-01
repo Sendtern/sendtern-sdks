@@ -29,3 +29,19 @@ except SendternError as error:
     assert error.status == 409 and error.code
 else:
     raise AssertionError("expected an idempotency conflict")
+
+page = client.emails.list(limit=1, q="python")
+assert page["has_more"] and page["data"][0]["subject"] == "python"
+if fixture_id := os.environ.get("SENDTERN_SDK_CAPTURE_ID"):
+    path = "/test/emails/" + fixture_id
+    assert client.request("GET", path)["id"] == fixture_id
+    assert client.download(path + "/attachments/0") == bytes([0, 255, 10, 13])
+    email = "python+blocked@example.test"
+    assert client.request("POST", "/suppressions", {"email": email})["email"] == email
+    assert client.request("DELETE", "/suppressions/python%2Bblocked%40example.test") is None
+    try:
+        client.download("/test/emails/../internal")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted a path outside the native API")

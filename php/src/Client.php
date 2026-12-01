@@ -33,7 +33,7 @@ final class Client
      */
     public function send(array $message, ?string $idempotencyKey = null): array
     {
-        return $this->emailId($this->request('POST', '/emails', $message, $idempotencyKey));
+        return $this->emailId($this->exchange('POST', '/emails', $message, $idempotencyKey));
     }
 
     /** @param list<array<string, mixed>> $messages
@@ -58,7 +58,7 @@ final class Client
         if (!preg_match('/\A[A-Za-z0-9_-]+\z/', $id)) {
             throw new \InvalidArgumentException('Invalid email ID');
         }
-        $email = $this->emailId($this->request('GET', '/emails/' . $id));
+        $email = $this->emailId($this->exchange('GET', '/emails/' . $id));
         if (!is_string($email['last_event'] ?? null)) {
             throw new \UnexpectedValueException('Sendtern response is missing the last email event');
         }
@@ -70,7 +70,35 @@ final class Client
      */
     public function capture(array $message, ?string $idempotencyKey = null): array
     {
-        return $this->emailId($this->request('POST', '/test/emails', $message, $idempotencyKey));
+        return $this->emailId($this->exchange('POST', '/test/emails', $message, $idempotencyKey));
+    }
+
+    /** @return array{object: string, data: list<array<string, mixed>>, has_more: bool} */
+    public function list(?int $limit = null, ?string $after = null, ?string $q = null, ?string $status = null): array
+    {
+        $query = http_build_query(compact('limit', 'after', 'q', 'status'), '', '&', PHP_QUERY_RFC3986);
+        return $this->exchange('GET', '/emails' . ($query === '' ? '' : '?' . $query));
+    }
+
+    /** Call a native JSON endpoint. HTTP 204 returns null. */
+    public function request(string $method, string $path, ?array $body = null, ?string $idempotencyKey = null): ?array
+    {
+        NativePath::validate($path);
+        if (!in_array($method, ['GET', 'POST', 'PATCH', 'DELETE'], true)) {
+            throw new \InvalidArgumentException('Unsupported Sendtern HTTP method');
+        }
+        $writes = $method === 'POST' || $method === 'PATCH';
+        if (!$writes && $body !== null) {
+            throw new \InvalidArgumentException('A request body requires POST or PATCH');
+        }
+        return $this->exchange($method, $path, $writes ? ($body ?? new \stdClass()) : null, $idempotencyKey, native: true);
+    }
+
+    /** Download the original bytes of a native binary endpoint. */
+    public function download(string $path): string
+    {
+        NativePath::validate($path);
+        return $this->exchange('GET', $path, binary: true);
     }
 
     private function emailId(array $result): array
@@ -86,7 +114,7 @@ final class Client
         if (!array_is_list($messages)) {
             throw new \InvalidArgumentException('A batch must be a list of messages');
         }
-        $result = $this->request('POST', '/emails/batch', $messages, $idempotencyKey, $permissive);
+        $result = $this->exchange('POST', '/emails/batch', $messages, $idempotencyKey, $permissive);
         if (!is_array($result['data'] ?? null) || !array_is_list($result['data'])) {
             throw new \UnexpectedValueException('Sendtern response is missing the batch data');
         }
@@ -110,14 +138,16 @@ final class Client
         return $result;
     }
 
-    private function request(
+    private function exchange(
         string $method,
         string $path,
-        ?array $payload = null,
+        array|object|null $payload = null,
         ?string $idempotencyKey = null,
         bool $permissive = false,
-    ): array {
-        $headers = ['Authorization: Bearer ' . $this->key, 'Accept: application/json'];
+        bool $binary = false,
+        bool $native = false,
+    ): array|string|null {
+        $headers = ['Authorization: Bearer ' . $this->key, 'Accept: ' . ($binary ? 'application/octet-stream' : 'application/json')];
         if ($idempotencyKey !== null && $idempotencyKey !== '') {
             if (!preg_match('/\A[\x20-\x7E]{1,256}\z/', $idempotencyKey) || trim($idempotencyKey) === '') {
                 throw new \InvalidArgumentException('Invalid Sendtern idempotency key');
@@ -178,8 +208,14 @@ final class Client
         $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
 
         if ($status >= 200 && $status < 300) {
+            if ($binary) {
+                return $response;
+            }
+            if ($status === 204) {
+                return null;
+            }
             $body = json_decode($response, true, 512, JSON_THROW_ON_ERROR);
-            if (!is_array($body) || array_is_list($body)) {
+            if (!is_array($body) || (!$native && array_is_list($body))) {
                 throw new \UnexpectedValueException('Sendtern returned an invalid JSON response');
             }
             return $body;

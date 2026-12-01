@@ -71,3 +71,20 @@ if (($fixture = getenv('SENDTERN_SDK_TRANSPORT_FIXTURE')) !== false) {
         verify(str_contains($error->getMessage(), 'email ID'));
     }
 }
+
+$page = $client->list(limit: 1, q: $stack);
+verify($page['has_more'] && $page['data'][0]['subject'] === $stack);
+if (($captureId = getenv('SENDTERN_SDK_CAPTURE_ID')) !== false) {
+    $path = "/test/emails/$captureId";
+    verify($client->request('GET', $path)['id'] === $captureId);
+    verify($client->download($path . '/attachments/0') === pack('C*', 0, 255, 10, 13));
+    $email = "$stack+blocked@example.test";
+    verify($client->request('POST', '/suppressions', ['email' => $email])['email'] === $email);
+    verify($client->request('DELETE', '/suppressions/' . rawurlencode($email)) === null);
+    try {
+        $client->download('/emails/%2e%2e/internal');
+        throw new RuntimeException('accepted a path outside the native API');
+    } catch (InvalidArgumentException) {
+        // Expected: API credentials stay within the native routes.
+    }
+}

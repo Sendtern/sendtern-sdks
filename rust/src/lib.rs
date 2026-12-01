@@ -26,6 +26,36 @@ pub struct Client {
     http: HttpClient,
 }
 
+/// HTTP method for a documented native JSON endpoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApiMethod {
+    Get,
+    Post,
+    Patch,
+    Delete,
+}
+
+/// Filters for a page of sent emails. Omit fields to use server defaults.
+#[derive(Debug, Default, Serialize)]
+pub struct ListOptions<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<&'a str>,
+}
+
+/// A page of email summaries. Retrieve the full timeline with [Client::get_email].
+#[derive(Debug, Deserialize)]
+pub struct EmailList {
+    pub object: String,
+    pub data: Vec<EmailSummary>,
+    pub has_more: bool,
+}
+
 /// Identifier returned for an accepted email or Email Playground capture.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct EmailId {
@@ -76,6 +106,24 @@ pub struct Email {
     pub html: Option<String>,
     pub error: Option<String>,
     pub events: Vec<EmailEvent>,
+}
+
+/// Email metadata returned by list operations.
+#[derive(Debug, Deserialize)]
+pub struct EmailSummary {
+    pub object: String,
+    pub id: String,
+    pub from: String,
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub bcc: Vec<String>,
+    pub reply_to: Vec<String>,
+    pub subject: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub last_event: String,
+    pub mode: String,
+    pub tags: Vec<EmailTag>,
 }
 
 /// Tag attached to an email.
@@ -206,7 +254,7 @@ impl Client {
         message: &(impl Serialize + ?Sized),
         key: Option<&str>,
     ) -> Result<EmailId, Error> {
-        self.request(Method::POST, "/emails", Some(message), key, None)
+        self.request_json(Method::POST, "/emails", Some(message), key, None)
     }
 
     /// Submits 1 to 100 messages in strict mode.
@@ -215,7 +263,7 @@ impl Client {
         messages: &[impl Serialize],
         key: Option<&str>,
     ) -> Result<BatchResult, Error> {
-        self.request(Method::POST, "/emails/batch", Some(messages), key, None)
+        self.request_json(Method::POST, "/emails/batch", Some(messages), key, None)
     }
 
     /// Submits 1 to 100 messages and returns individual validation failures.
@@ -225,7 +273,7 @@ impl Client {
         messages: &[impl Serialize],
         key: Option<&str>,
     ) -> Result<PermissiveBatchResult, Error> {
-        self.request(
+        self.request_json(
             Method::POST,
             "/emails/batch",
             Some(messages),
@@ -257,7 +305,7 @@ impl Client {
         message: &(impl Serialize + ?Sized),
         key: Option<&str>,
     ) -> Result<EmailId, Error> {
-        self.request(Method::POST, "/test/emails", Some(message), key, None)
+        self.request_json(Method::POST, "/test/emails", Some(message), key, None)
     }
 
     fn get_response<R: DeserializeOwned>(&self, id: &str) -> Result<R, Error> {
@@ -268,10 +316,84 @@ impl Client {
         {
             return Err(Error::Configuration("invalid email ID"));
         }
-        self.request::<(), _>(Method::GET, &format!("/emails/{id}"), None, None, None)
+        self.request_json::<(), _>(Method::GET, &format!("/emails/{id}"), None, None, None)
     }
 
-    fn request<P: Serialize + ?Sized, R: DeserializeOwned>(
+    /// Calls a documented native JSON endpoint. HTTP 204 returns JSON null.
+    pub fn request(
+        &self,
+        method: ApiMethod,
+        path: &str,
+        body: Option<&Value>,
+        key: Option<&str>,
+    ) -> Result<Value, Error> {
+        validate_native_path(path)?;
+        let method = match method {
+            ApiMethod::Get => Method::GET,
+            ApiMethod::Post => Method::POST,
+            ApiMethod::Patch => Method::PATCH,
+            ApiMethod::Delete => Method::DELETE,
+        };
+        let writes = method == Method::POST || method == Method::PATCH;
+        if !writes && body.is_some() {
+            return Err(Error::Configuration(
+                "a request body requires POST or PATCH",
+            ));
+        }
+        let empty = serde_json::json!({});
+        let body = if writes {
+            Some(body.unwrap_or(&empty))
+        } else {
+            None
+        };
+        let response = self.exchange(method, path, body, key, None, "application/json")?;
+        match response {
+            Some(data) => serde_json::from_slice(&data).map_err(Error::DecodeResponse),
+            None => Ok(Value::Null),
+        }
+    }
+
+    /// Downloads the original bytes from a documented native binary endpoint.
+    pub fn download(&self, path: &str) -> Result<Vec<u8>, Error> {
+        validate_native_path(path)?;
+        Ok(self
+            .exchange::<()>(
+                Method::GET,
+                path,
+                None,
+                None,
+                None,
+                "application/octet-stream",
+            )?
+            .unwrap_or_default())
+    }
+
+    /// Lists sent email summaries using a full-access key.
+    pub fn list(&self, options: &ListOptions<'_>) -> Result<EmailList, Error> {
+        let mut url = Url::parse("https://sendtern.com/emails").expect("constant URL");
+        {
+            let mut query = url.query_pairs_mut();
+            if let Some(limit) = options.limit {
+                query.append_pair("limit", &limit.to_string());
+            }
+            for (key, value) in [
+                ("after", options.after),
+                ("q", options.q),
+                ("status", options.status),
+            ] {
+                if let Some(value) = value {
+                    query.append_pair(key, value);
+                }
+            }
+        }
+        let path = url
+            .query()
+            .filter(|query| !query.is_empty())
+            .map_or_else(|| "/emails".to_string(), |query| format!("/emails?{query}"));
+        self.request_json::<(), _>(Method::GET, &path, None, None, None)
+    }
+
+    fn request_json<P: Serialize + ?Sized, R: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,
@@ -279,11 +401,24 @@ impl Client {
         key: Option<&str>,
         batch_mode: Option<&str>,
     ) -> Result<R, Error> {
+        let data = self.exchange(method, path, payload, key, batch_mode, "application/json")?;
+        serde_json::from_slice(&data.unwrap_or_default()).map_err(Error::DecodeResponse)
+    }
+
+    fn exchange<P: Serialize + ?Sized>(
+        &self,
+        method: Method,
+        path: &str,
+        payload: Option<&P>,
+        key: Option<&str>,
+        batch_mode: Option<&str>,
+        accept: &str,
+    ) -> Result<Option<Vec<u8>>, Error> {
         let mut request = self
             .http
             .request(method, format!("{}{path}", self.base_url))
             .header(header::AUTHORIZATION, self.authorization.clone())
-            .header(header::ACCEPT, "application/json");
+            .header(header::ACCEPT, accept);
         if let Some(value) = payload {
             request = request.json(value);
         }
@@ -304,12 +439,55 @@ impl Client {
             return Err(read_api_error(response, started));
         }
 
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(None);
+        }
         let data = read_limited(response, RESPONSE_LIMIT, started).map_err(Error::ReadResponse)?;
         if data.len() as u64 > RESPONSE_LIMIT {
             return Err(Error::InvalidResponse("Sendtern response exceeds 8 MiB"));
         }
-        serde_json::from_slice(&data).map_err(Error::DecodeResponse)
+        Ok(Some(data))
     }
+}
+
+fn validate_native_path(path: &str) -> Result<(), Error> {
+    const ROOTS: [&str; 8] = [
+        "/emails",
+        "/test/emails",
+        "/receiving/emails",
+        "/templates",
+        "/suppressions",
+        "/domains",
+        "/api-keys",
+        "/events",
+    ];
+    let pathname = path.split('?').next().unwrap_or_default();
+    let lower = pathname.to_ascii_lowercase();
+    if !ROOTS.iter().any(|root| {
+        pathname == *root
+            || pathname
+                .strip_prefix(root)
+                .is_some_and(|suffix| suffix.starts_with('/'))
+    }) || pathname.contains("//")
+        || pathname.split('/').any(|part| matches!(part, "." | ".."))
+        || ["%2e", "%2f", "%5c"]
+            .iter()
+            .any(|escaped| lower.contains(escaped))
+        || path
+            .bytes()
+            .any(|byte| !(0x21..=0x7e).contains(&byte) || matches!(byte, b'#' | b'\\'))
+        || path.match_indices('%').any(|(index, _)| {
+            !path
+                .as_bytes()
+                .get(index + 1..index + 3)
+                .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+        })
+    {
+        return Err(Error::Configuration(
+            "expected a native Sendtern API path with encoded query parameters",
+        ));
+    }
+    Ok(())
 }
 
 fn nonempty_email_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {

@@ -6,7 +6,7 @@ Recipients = Union[str, list[str]]
 BatchValidation = Literal["strict", "permissive"]
 EmailStatus = Literal[
     "queued", "sending", "captured", "sent", "delayed",
-    "delivered", "bounced", "failed", "skipped", "uncertain",
+    "delivered", "bounced", "complained", "failed", "skipped", "uncertain",
 ]
 
 
@@ -92,7 +92,7 @@ class EmailEvent(TypedDict):
     detail: Optional[str]
 
 
-class Email(EmailId, _Sender):
+class EmailSummary(EmailId, _Sender):
     object: Literal["email"]
     to: list[str]
     cc: list[str]
@@ -104,7 +104,16 @@ class Email(EmailId, _Sender):
     last_event: EmailStatus
     mode: Literal["sandbox", "live"]
     tags: list[EmailTag]
+
+
+class Email(EmailSummary):
     text: Optional[str]
     html: Optional[str]
     error: Optional[str]
     events: list[EmailEvent]
+
+
+class EmailList(TypedDict):
+    object: Literal["list"]
+    data: list[EmailSummary]
+    has_more: bool

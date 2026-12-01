@@ -11,6 +11,7 @@ import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -37,6 +38,9 @@ public final class Sendtern {
     private static final Pattern BEARER_TOKEN = Pattern.compile("[A-Za-z0-9._~+/-]+=*");
     private static final Pattern EMAIL_ID = Pattern.compile("[A-Za-z0-9_-]+");
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[!-~](?:[ -~]{0,254}[!-~])?");
+    private static final Pattern API_PATH = Pattern.compile("/(?:emails|test/emails|receiving/emails|templates|suppressions|domains|api-keys|events)(?:/|$)");
+    private static final Pattern UNSAFE_PATH = Pattern.compile("//|(?:^|/)\\.{1,2}(?:/|$)|%(?:2e|2f|5c)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern INVALID_URI = Pattern.compile("[^!-~]|[#\\\\]|%(?![0-9a-f]{2})", Pattern.CASE_INSENSITIVE);
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -125,11 +129,81 @@ public final class Sendtern {
         return request("POST", "/test/emails", Objects.requireNonNull(message, "message"), idempotencyKey, false, Sendtern::readId);
     }
 
+    /** Calls a documented native JSON endpoint. HTTP 204 returns null. */
+    public Object request(String method, String path, Object payload, String idempotencyKey)
+            throws IOException, InterruptedException {
+        validatePath(path);
+        if (!List.of("GET", "POST", "PATCH", "DELETE").contains(method)) {
+            throw new IllegalArgumentException("Unsupported Sendtern HTTP method");
+        }
+        boolean writes = "POST".equals(method) || "PATCH".equals(method);
+        if (!writes && payload != null) {
+            throw new IllegalArgumentException("A request body requires POST or PATCH");
+        }
+        var response = exchange(method, path, writes && payload == null ? Map.of() : payload, idempotencyKey, false, "application/json");
+        if (response.statusCode() == 204) {
+            return null;
+        }
+        try {
+            return JSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), Object.class);
+        } catch (JsonParseException error) {
+            throw new IOException("Sendtern returned an invalid JSON response", error);
+        }
+    }
+
+    /** Downloads the original bytes of a documented native binary endpoint. */
+    public byte[] download(String path) throws IOException, InterruptedException {
+        validatePath(path);
+        return exchange("GET", path, null, null, false, "application/octet-stream").body();
+    }
+
+    /** Lists email summaries with optional filters and a full-access key. */
+    public Map<String, Object> list(Integer limit, String after, String query, String status)
+            throws IOException, InterruptedException {
+        var params = new ArrayList<String>();
+        addQuery(params, "limit", limit == null ? null : limit.toString());
+        addQuery(params, "after", after);
+        addQuery(params, "q", query);
+        addQuery(params, "status", status);
+        var path = params.isEmpty() ? "/emails" : "/emails?" + String.join("&", params);
+        return request("GET", path, null, null, false, result -> JSON.fromJson(result, EMAIL));
+    }
+
+    public Map<String, Object> list() throws IOException, InterruptedException {
+        return list(null, null, null, null);
+    }
+
+    private static void addQuery(List<String> params, String name, String value) {
+        if (value != null) {
+            params.add(name + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void validatePath(String path) {
+        if (path == null || INVALID_URI.matcher(path).find()) {
+            throw new IllegalArgumentException("Expected a native Sendtern API path with encoded query parameters");
+        }
+        var pathname = path.split("\\?", 2)[0];
+        if (!API_PATH.matcher(pathname).lookingAt() || UNSAFE_PATH.matcher(pathname).find()) {
+            throw new IllegalArgumentException("Expected a native Sendtern API path");
+        }
+    }
+
     private <T> T request(String method, String path, Object payload, String idempotencyKey, boolean permissive,
             Function<JsonObject, T> decode) throws IOException, InterruptedException {
+        var response = exchange(method, path, payload, idempotencyKey, permissive, "application/json");
+        try {
+            return decode.apply(readObject(JSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), JsonElement.class)));
+        } catch (JsonParseException error) {
+            throw new IOException("Sendtern returned an invalid JSON response (HTTP " + response.statusCode() + ")", error);
+        }
+    }
+
+    private HttpResponse<byte[]> exchange(String method, String path, Object payload, String idempotencyKey,
+            boolean permissive, String accept) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(URI.create(endpoint + path))
                 .header("Authorization", "Bearer " + key)
-                .header("Accept", "application/json");
+                .header("Accept", accept);
         if (idempotencyKey != null && !idempotencyKey.isEmpty()) {
             if (!IDEMPOTENCY_KEY.matcher(idempotencyKey).matches()) {
                 throw new IllegalArgumentException("Invalid Sendtern idempotency key");
@@ -147,16 +221,12 @@ public final class Sendtern {
         var response = execute(request.method(method, body).build());
         int status = response.statusCode();
         if (status >= 200 && status < 300) {
-            try {
-                return decode.apply(readObject(JSON.fromJson(response.body(), JsonElement.class)));
-            } catch (JsonParseException error) {
-                throw new IOException("Sendtern returned an invalid JSON response (HTTP " + status + ")", error);
-            }
+            return response;
         }
 
         JsonObject failure;
         try {
-            failure = JSON.fromJson(response.body(), JsonObject.class);
+            failure = JSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), JsonObject.class);
         } catch (JsonParseException ignored) {
             failure = null;
         }
@@ -166,7 +236,7 @@ public final class Sendtern {
                 response.headers().firstValue("Retry-After").orElse(null));
     }
 
-    private static HttpResponse<String> execute(HttpRequest request) throws IOException, InterruptedException {
+    private static HttpResponse<byte[]> execute(HttpRequest request) throws IOException, InterruptedException {
         var exchange = HTTP.sendAsync(request, ignored -> new LimitedBody());
         try {
             // Bound the complete exchange, including the response body.
@@ -255,14 +325,13 @@ public final class Sendtern {
         return null;
     }
 
-    private static final class LimitedBody implements HttpResponse.BodySubscriber<String> {
-        private final HttpResponse.BodySubscriber<String> body =
-                HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+    private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final HttpResponse.BodySubscriber<byte[]> body = HttpResponse.BodySubscribers.ofByteArray();
         private Flow.Subscription subscription;
         private int remaining = MAX_RESPONSE_BYTES;
 
         @Override
-        public CompletionStage<String> getBody() {
+        public CompletionStage<byte[]> getBody() {
             return body.getBody();
         }
 

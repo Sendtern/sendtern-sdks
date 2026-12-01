@@ -1,6 +1,6 @@
 {
   "name": "@sendtern/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Sendtern transactional email client for Node.js and TypeScript",
   "type": "module",
   "main": "./index.cjs",

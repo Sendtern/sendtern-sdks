@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>Sendtern</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Authors>Sendtern</Authors>
     <Description>Client for the Sendtern transactional email API</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

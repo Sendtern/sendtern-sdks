@@ -45,6 +45,9 @@ public sealed class SendternClient
     private static readonly Regex BearerToken = new(@"\A[A-Za-z0-9._~+/-]+=*\z");
     private static readonly Regex EmailIdentifier = new(@"\A[A-Za-z0-9_-]+\z");
     private static readonly Regex IdempotencyKey = new(@"\A[!-~](?:[ -~]{0,254}[!-~])?\z");
+    private static readonly Regex ApiPath = new(@"\A/(?:emails|test/emails|receiving/emails|templates|suppressions|domains|api-keys|events)(?:/|\z)");
+    private static readonly Regex UnsafePath = new(@"//|(?:\A|/)\.{1,2}(?:/|\z)|%(?:2e|2f|5c)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex InvalidUri = new(@"[^!-~]|[#\\]|%(?![0-9a-f]{2})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private readonly string key;
     private readonly string endpoint;
 
@@ -95,12 +98,75 @@ public sealed class SendternClient
         RequestAsync(HttpMethod.Post, "/test/emails", message ?? throw new ArgumentNullException(nameof(message)),
             idempotencyKey, false, ReadId, cancellationToken);
 
+    /// <summary>Calls a documented native JSON endpoint. HTTP 204 returns null.</summary>
+    public async Task<JsonElement?> RequestAsync(HttpMethod method, string path, object? body = null,
+        string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    {
+        ValidatePath(path);
+        bool writes = method == HttpMethod.Post || method == HttpMethod.Patch;
+        if (!writes && method != HttpMethod.Get && method != HttpMethod.Delete)
+            throw new ArgumentException("Unsupported Sendtern HTTP method", nameof(method));
+        if (!writes && body is not null)
+            throw new ArgumentException("A request body requires POST or PATCH", nameof(body));
+
+        var (status, data) = await ExchangeAsync(method, path, writes ? body ?? new { } : null,
+            idempotencyKey, false, "application/json", cancellationToken).ConfigureAwait(false);
+        if (status == 204)
+            return null;
+        using var result = JsonDocument.Parse(data);
+        return result.RootElement.Clone();
+    }
+
+    /// <summary>Downloads the original bytes of a documented native binary endpoint.</summary>
+    public async Task<byte[]> DownloadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ValidatePath(path);
+        var (_, data) = await ExchangeAsync(HttpMethod.Get, path, null, null, false,
+            "application/octet-stream", cancellationToken).ConfigureAwait(false);
+        return data;
+    }
+
+    /// <summary>Lists email summaries with optional filters and a full-access key.</summary>
+    public Task<JsonElement> ListAsync(int? limit = null, string? after = null, string? query = null,
+        string? status = null, CancellationToken cancellationToken = default)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["limit"] = limit?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["after"] = after, ["q"] = query, ["status"] = status
+        };
+        var encoded = string.Join("&", values.Where(pair => pair.Value is not null)
+            .Select(pair => pair.Key + "=" + Uri.EscapeDataString(pair.Value!)));
+        return RequestAsync(HttpMethod.Get, encoded.Length == 0 ? "/emails" : "/emails?" + encoded,
+            null, null, false, result => result.Clone(), cancellationToken);
+    }
+
+    private static void ValidatePath(string path)
+    {
+        if (path is null || InvalidUri.IsMatch(path))
+            throw new ArgumentException("Expected a native Sendtern API path with encoded query parameters", nameof(path));
+        var pathname = path.Split('?', 2)[0];
+        if (!ApiPath.IsMatch(pathname) || UnsafePath.IsMatch(pathname))
+            throw new ArgumentException("Expected a native Sendtern API path", nameof(path));
+    }
+
     private async Task<T> RequestAsync<T>(HttpMethod method, string path, object? payload, string? idempotencyKey,
         bool permissive, Func<JsonElement, T> decode, CancellationToken cancellationToken)
     {
+        var (_, data) = await ExchangeAsync(method, path, payload, idempotencyKey, permissive,
+            "application/json", cancellationToken).ConfigureAwait(false);
+        using var result = JsonDocument.Parse(data);
+        if (result.RootElement.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Sendtern returned an invalid JSON response. Expected an object.");
+        return decode(result.RootElement);
+    }
+
+    private async Task<(int Status, byte[] Data)> ExchangeAsync(HttpMethod method, string path, object? payload,
+        string? idempotencyKey, bool permissive, string accept, CancellationToken cancellationToken)
+    {
         using var request = new HttpRequestMessage(method, endpoint + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
         if (!string.IsNullOrEmpty(idempotencyKey))
         {
             if (!IdempotencyKey.IsMatch(idempotencyKey))
@@ -113,20 +179,15 @@ public sealed class SendternClient
             request.Content = JsonContent.Create(payload, options: Json);
 
         using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
-        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var data = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         if (response.IsSuccessStatusCode)
-        {
-            using var result = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (result.RootElement.ValueKind != JsonValueKind.Object)
-                throw new JsonException("Sendtern returned an invalid JSON response. Expected an object.");
-            return decode(result.RootElement);
-        }
+            return ((int)response.StatusCode, data);
 
         string? code = null;
         string? message = null;
         try
         {
-            using var failure = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            using var failure = JsonDocument.Parse(data);
             code = StringProperty(failure.RootElement, "name");
             message = StringProperty(failure.RootElement, "message");
         }

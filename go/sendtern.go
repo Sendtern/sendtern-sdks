@@ -215,27 +215,117 @@ func (c *Client) get(ctx context.Context, id string, result any) error {
 	return c.request(ctx, http.MethodGet, "/emails/"+id, nil, "", "", result)
 }
 
+var nativeRoute = regexp.MustCompile("^/(?:emails|test/emails|receiving/emails|templates|suppressions|domains|api-keys|events)(?:/|$)")
+var unsafePath = regexp.MustCompile("(?i)//|(?:^|/)\\.{1,2}(?:/|$)|%(?:2e|2f|5c)")
+
+func validateNativePath(path string) error {
+	pathname, _, _ := strings.Cut(path, "?")
+	if !nativeRoute.MatchString(pathname) || unsafePath.MatchString(pathname) ||
+		strings.ContainsAny(path, "#\\") || strings.IndexFunc(path, func(c rune) bool { return c <= ' ' || c > '~' }) >= 0 {
+		return errors.New("expected a native Sendtern API path with encoded query parameters")
+	}
+	if _, err := url.PathUnescape(path); err != nil {
+		return errors.New("invalid percent encoding in Sendtern API path")
+	}
+	return nil
+}
+
+// Request calls a documented native JSON endpoint and decodes into result.
+// Pass nil for result to discard the response, including for HTTP 204.
+func (c *Client) Request(ctx context.Context, method, path string, body any, idempotencyKey string, result any) error {
+	if err := validateNativePath(path); err != nil {
+		return err
+	}
+	switch method {
+	case http.MethodPost, http.MethodPatch:
+		if body == nil {
+			body = struct{}{}
+		}
+	case http.MethodGet, http.MethodDelete:
+		if body != nil {
+			return errors.New("a request body requires POST or PATCH")
+		}
+	default:
+		return errors.New("unsupported Sendtern HTTP method")
+	}
+	return c.request(ctx, method, path, body, idempotencyKey, "", result)
+}
+
+// Download returns the original bytes from a documented native binary endpoint.
+func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
+	if err := validateNativePath(path); err != nil {
+		return nil, err
+	}
+	return c.exchange(ctx, http.MethodGet, path, nil, "", "", "application/octet-stream")
+}
+
+// ListOptions specifies filters for List. Zero values use the server defaults.
+type ListOptions struct {
+	Limit  int
+	After  string
+	Query  string
+	Status string
+}
+
+// EmailList is a page of email summaries. Detail fields are available from GetEmail.
+type EmailList struct {
+	Object  string  `json:"object"`
+	Data    []Email `json:"data"`
+	HasMore bool    `json:"has_more"`
+}
+
+// List returns email summaries using a full-access key.
+func (c *Client) List(ctx context.Context, options ListOptions) (EmailList, error) {
+	query := url.Values{}
+	if options.Limit != 0 {
+		query.Set("limit", fmt.Sprint(options.Limit))
+	}
+	for key, value := range map[string]string{"after": options.After, "q": options.Query, "status": options.Status} {
+		if value != "" {
+			query.Set(key, value)
+		}
+	}
+	path := "/emails"
+	if encoded := query.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	var result EmailList
+	err := c.Request(ctx, http.MethodGet, path, nil, "", &result)
+	return result, err
+}
+
 func (c *Client) request(ctx context.Context, method, path string, payload any, key, batchMode string, result any) error {
+	data, err := c.exchange(ctx, method, path, payload, key, batchMode, "application/json")
+	if err != nil || result == nil || data == nil {
+		return err
+	}
+	if err := json.Unmarshal(data, result); err != nil {
+		return fmt.Errorf("decode Sendtern response: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) exchange(ctx context.Context, method, path string, payload any, key, batchMode, accept string) ([]byte, error) {
 	var body io.Reader
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
 		if err != nil {
-			return fmt.Errorf("encode Sendtern request: %w", err)
+			return nil, fmt.Errorf("encode Sendtern request: %w", err)
 		}
 		body = bytes.NewReader(encoded)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if key != "" {
 		if strings.TrimSpace(key) == "" {
-			return errors.New("invalid Sendtern idempotency key")
+			return nil, errors.New("invalid Sendtern idempotency key")
 		}
 		req.Header.Set("Idempotency-Key", key)
 	}
@@ -244,24 +334,24 @@ func (c *Client) request(ctx context.Context, method, path string, payload any, 
 	}
 	response, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return readAPIError(response)
+		return nil, readAPIError(response)
 	}
 
+	if response.StatusCode == http.StatusNoContent {
+		return nil, nil
+	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, responseLimit+1))
 	if err != nil {
-		return fmt.Errorf("read Sendtern response: %w", err)
+		return nil, fmt.Errorf("read Sendtern response: %w", err)
 	}
 	if len(data) > responseLimit {
-		return errors.New("Sendtern response exceeds 8 MiB")
+		return nil, errors.New("Sendtern response exceeds 8 MiB")
 	}
-	if err := json.Unmarshal(data, result); err != nil {
-		return fmt.Errorf("decode Sendtern response: %w", err)
-	}
-	return nil
+	return data, nil
 }
 
 func readAPIError(response *http.Response) *APIError {

@@ -4,7 +4,7 @@ Requires Python 3.9+. The synchronous client uses the standard library and
 includes type hints.
 
 ```sh
-python -m pip install https://github.com/Sendtern/sendtern-sdks/releases/download/v0.2.0/sendtern-0.2.0-py3-none-any.whl
+python -m pip install https://github.com/Sendtern/sendtern-sdks/releases/download/v0.3.0/sendtern-0.3.0-py3-none-any.whl
 ```
 
 ```python
