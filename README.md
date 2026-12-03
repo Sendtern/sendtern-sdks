@@ -6,19 +6,19 @@ Use Sendtern from Node.js and TypeScript, Python, Ruby, PHP, Laravel, Go, Rust, 
 
 ## Install
 
-| SDK | Requirements | Installation and examples |
-| --- | --- | --- |
-| Node.js and TypeScript | Node.js 18+ | [Node.js](node/README.md) |
-| Python | Python 3.9+ | [Python](python/README.md) |
-| Ruby | Ruby 3.1+ | [Ruby](ruby/README.md) |
-| PHP | PHP 8.1+, cURL and Composer | [PHP](php/README.md) |
-| Laravel | Laravel 12+ | [Laravel](php/README.md#laravel) |
-| Go | Go 1.21+ | [Go](go/README.md) |
-| Rust | Rust 1.88+ | [Rust](rust/README.md) |
-| Java | Java 17+ | [Java](java/README.md) |
-| .NET | .NET 8+ | [.NET](dotnet/README.md) |
+| SDK | Requirements | Distribution | Installation and examples |
+| --- | --- | --- | --- |
+| Node.js and TypeScript | Node.js 18+ | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | [Node.js](node/README.md) |
+| Python | Python 3.9+ | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | [Python](python/README.md) |
+| Ruby | Ruby 3.1+ | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | [Ruby](ruby/README.md) |
+| PHP | PHP 8.1+, cURL and Composer | [Packagist](https://packagist.org/packages/sendtern/sdk) | [PHP](php/README.md) |
+| Laravel | Laravel 12+ | [Packagist](https://packagist.org/packages/sendtern/sdk) | [Laravel](php/README.md#laravel) |
+| Go | Go 1.21+ | [pkg.go.dev](https://pkg.go.dev/github.com/Sendtern/sendtern-sdks/go@v0.3.1) | [Go](go/README.md) |
+| Rust | Rust 1.88+ | [GitHub source](https://github.com/Sendtern/sendtern-sdks/tree/v0.3.0/rust) | [Rust](rust/README.md) |
+| Java | Java 17+ | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | [Java](java/README.md) |
+| .NET | .NET 8+ | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | [.NET](dotnet/README.md) |
 
-The GitHub release hosts the npm archive, Python wheel, Ruby gem, Java JAR, NuGet package, and SHA-256 checksums. Composer and Cargo install from the release tag. Go installs from the module tag `go/v0.3.1`.
+For PHP and Laravel, run `composer require sendtern/sdk`. For Go, run `go get github.com/Sendtern/sendtern-sdks/go@v0.3.1`. The GitHub release includes the downloadable artifacts and SHA-256 checksums.
 
 ## Make your first API call
 
@@ -68,13 +68,13 @@ Use the JSON method for routes in the [client OpenAPI specification](https://sen
 | SDK | List emails | JSON request | Binary download |
 | --- | --- | --- | --- |
 | Node.js / TypeScript | `client.emails.list({ limit: 20 })` | `client.request('GET', '/domains')` | `client.download(path)` |
-| Python | `client.emails.list(limit=20)` | `client.request('GET', '/domains')` | `client.download(path)` |
-| Ruby | `client.emails.list(limit: 20)` | `client.request('GET', '/domains')` | `client.download(path)` |
+| Python | `client.emails.list(limit=20)` | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | `client.request('GET', '/domains')` | `client.download(path)` |
+| Ruby | `client.emails.list(limit: 20)` | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | `client.request('GET', '/domains')` | `client.download(path)` |
 | PHP / Laravel | `$client->list(limit: 20)` | `$client->request('GET', '/domains')` | `$client->download($path)` |
-| Go | `client.List(ctx, sendtern.ListOptions{Limit: 20})` | `client.Request(ctx, http.MethodGet, "/domains", nil, "", &result)` | `client.Download(ctx, path)` |
-| Rust | `client.list(&ListOptions { limit: Some(20), ..Default::default() })` | `client.request(ApiMethod::Get, "/domains", None, None)` | `client.download(path)` |
-| Java | `client.list(20, null, null, null)` | `client.request("GET", "/domains", null, null)` | `client.download(path)` |
-| .NET | `client.ListAsync(limit: 20)` | `client.RequestAsync(HttpMethod.Get, "/domains")` | `client.DownloadAsync(path)` |
+| Go | `client.List(ctx, sendtern.ListOptions{Limit: 20})` | [pkg.go.dev](https://pkg.go.dev/github.com/Sendtern/sendtern-sdks/go@v0.3.1) | `client.Request(ctx, http.MethodGet, "/domains", nil, "", &result)` | `client.Download(ctx, path)` |
+| Rust | `client.list(&ListOptions { limit: Some(20), ..Default::default() })` | [GitHub source](https://github.com/Sendtern/sendtern-sdks/tree/v0.3.0/rust) | `client.request(ApiMethod::Get, "/domains", None, None)` | `client.download(path)` |
+| Java | `client.list(20, null, null, null)` | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | `client.request("GET", "/domains", null, null)` | `client.download(path)` |
+| .NET | `client.ListAsync(limit: 20)` | [GitHub release](https://github.com/Sendtern/sendtern-sdks/releases/tag/v0.3.0) | `client.RequestAsync(HttpMethod.Get, "/domains")` | `client.DownloadAsync(path)` |
 
 When `has_more` is true, pass the last message ID as `after` and keep the same filters. The download methods return the original bytes of binary endpoints listed in your deployment's OpenAPI specification. Check that specification for route availability and required key permissions.
 
