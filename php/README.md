@@ -1,10 +1,9 @@
 # Sendtern for PHP and Laravel
 
-Requires PHP 8.1 or later, the cURL extension, and Composer.
+Requires PHP 8.1 or later, the cURL extension, and Composer. The official SDK is available on [Packagist](https://packagist.org/packages/sendtern/sdk).
 
 ```sh
-composer config repositories.sendtern vcs https://github.com/Sendtern/sendtern-sdks
-composer require sendtern/sdk:0.3.0
+composer require sendtern/sdk
 ```
 
 Set `SENDTERN_API_KEY` in your server environment. Save the example beside
